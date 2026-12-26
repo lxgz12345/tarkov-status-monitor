@@ -23,7 +23,7 @@
 | 控制台版（可选） | [tarkov-status-monitor.exe](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor.exe) |
 | 完整压缩包（两个版本 + 说明） | [tarkov-status-monitor-windows-x64.zip](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor-windows-x64.zip) |
 
-适用于 Windows 10/11 x64，无需安装，双击运行。Release 中的可执行文件由 SignPath 签名；如仍遇到 SmartScreen 提示，可选择“更多信息 → 仍要运行”。
+适用于 Windows 10/11 x64，无需安装，双击运行。Release 中的可执行文件已进行 Authenticode 代码签名；如仍遇到 SmartScreen 提示，可选择“更多信息 → 仍要运行”。
 
 ## 功能
 
@@ -200,7 +200,7 @@ cargo build --release
 
 生成 `target\release\tarkov-status-monitor-gui.exe` 和 `target\release\tarkov-status-monitor.exe`。`cargo run --release` 默认启动 GUI；`cargo test` 运行单元测试（当前 21 项）。如果 crates.io 网络需要代理，请按本机环境设置 `HTTP_PROXY` / `HTTPS_PROXY`。
 
-推送 `v*` 标签（如 `v1.0.0`）时，GitHub Actions 会自动在 Windows runner 上构建、测试，并通过 SignPath 完成代码签名，然后发布 GitHub Release。也可以在 Actions 页面手动运行 **Build and sign release** 工作流并填写已有标签名。仓库需要在 `SignPath` 环境中配置 `SIGNPATH_API_TOKEN` secret 和 `SIGNPATH_ORGANIZATION_ID`、`SIGNPATH_PROJECT_SLUG`、`SIGNPATH_SIGNING_POLICY_SLUG` 变量。
+正式发布的可执行文件会使用代码签名证书进行 Authenticode 签名，然后上传到 GitHub Releases。
 
 ## 许可
 

@@ -3,3 +3,6 @@
 .env
 Thumbs.db
 desktop.ini
+/certs/
+*.p12
+*.pfx
