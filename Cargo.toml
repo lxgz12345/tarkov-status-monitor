@@ -1,6 +1,6 @@
 [package]
 name = "tarkov-status-monitor"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 description = "逃离塔科夫服务状态监控：注册表配置、完成提醒、按键暂停"
 default-run = "tarkov-status-monitor-gui"

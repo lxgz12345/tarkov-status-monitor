@@ -1,0 +1,166 @@
+name: Build and sign release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to rebuild (for example, v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build unsigned release
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Validate release tag
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Release tag must look like v1.2.3, got '$tag'."
+          }
+          $version = $Matches[1]
+          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $package = $metadata.packages | Where-Object { $_.name -eq 'tarkov-status-monitor' }
+          if ($package.version -ne $version) {
+            throw "Tag $tag does not match Cargo.toml version $($package.version)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('Cargo.lock') }}
+
+      - name: Test
+        shell: pwsh
+        run: cargo test --locked --lib
+
+      - name: Build release binaries
+        shell: pwsh
+        run: cargo build --release --locked
+
+      - name: Upload unsigned binaries for SignPath
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-windows-x64
+          path: |
+            target/release/tarkov-status-monitor-gui.exe
+            target/release/tarkov-status-monitor.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  sign-and-release:
+    name: Sign and publish release
+    needs: build
+    runs-on: windows-latest
+    environment: SignPath
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Submit signing request
+        id: sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: signed
+
+      - name: Verify signatures and prepare release files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path -LiteralPath 'signed')) {
+            throw 'SignPath did not extract a signed artifact.'
+          }
+          Get-ChildItem -LiteralPath 'signed' -Recurse -File | Select-Object FullName, Length
+          $gui = Get-ChildItem -LiteralPath 'signed' -Recurse -File -Filter 'tarkov-status-monitor-gui.exe' | Select-Object -First 1
+          $cli = Get-ChildItem -LiteralPath 'signed' -Recurse -File -Filter 'tarkov-status-monitor.exe' | Select-Object -First 1
+          if (-not $gui -or -not $cli) {
+            throw 'The signed artifact does not contain both expected executables.'
+          }
+          foreach ($file in @($gui, $cli)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            Write-Host ("Signed: {0} | {1} | {2} | SHA256 {3}" -f $file.Name, $signature.Status, $signature.SignerCertificate.Subject, $sha256)
+            if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate) {
+              throw "Invalid Authenticode signature for $($file.Name): $($signature.Status) $($signature.StatusMessage)"
+            }
+          }
+          New-Item -ItemType Directory -Path 'release' -Force | Out-Null
+          Copy-Item -LiteralPath $gui.FullName -Destination 'release\tarkov-status-monitor-gui.exe'
+          Copy-Item -LiteralPath $cli.FullName -Destination 'release\tarkov-status-monitor.exe'
+          Copy-Item -LiteralPath 'README.md', 'LICENSE' -Destination 'release'
+          Copy-Item -LiteralPath 'docs' -Destination 'release' -Recurse
+          Compress-Archive -Path 'release\*' -DestinationPath 'tarkov-status-monitor-windows-x64.zip' -CompressionLevel Optimal
+          Get-ChildItem -LiteralPath 'release' | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:RELEASE_TAG
+          $version = '${{ needs.build.outputs.version }}'
+          $assets = @(
+            'release\tarkov-status-monitor-gui.exe',
+            'release\tarkov-status-monitor.exe',
+            'tarkov-status-monitor-windows-x64.zip'
+          )
+          gh release view $tag --json url *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists; updating assets."
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $tag @assets --verify-tag --title "v$version" --generate-notes --latest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
