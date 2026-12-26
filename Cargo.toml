@@ -1,0 +1,21 @@
+[package]
+name = "tarkov-status-monitor"
+version = "0.1.0"
+edition = "2024"
+description = "逃离塔科夫服务状态监控：注册表配置、完成提醒、按键暂停"
+default-run = "tarkov-status-monitor-gui"
+
+[dependencies]
+chrono = "0.4"
+clap = { version = "4.5", features = ["derive"] }
+crossterm = "0.29"
+gpui-kit = "1.1.0"
+image = { version = "0.25", default-features = false, features = ["png"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "default-tls", "charset", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-winrt-notification = "0.9"
+winreg = "0.56"
+
+[build-dependencies]
+winresource = "0.1"

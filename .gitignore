@@ -1,0 +1,5 @@
+/target
+*.log
+.env
+Thumbs.db
+desktop.ini
