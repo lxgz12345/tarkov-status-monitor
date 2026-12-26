@@ -21,7 +21,7 @@
 | --- | --- |
 | **图形界面版（推荐）** | [tarkov-status-monitor-gui.exe](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor-gui.exe) |
 | 控制台版（可选） | [tarkov-status-monitor.exe](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor.exe) |
-| 完整压缩包（两个版本 + 说明） | [tarkov-status-monitor-windows-x64.zip](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor-windows-x64.zip) |
+| 完整压缩包（两个版本 + 说明） | [tarkov-status-monitor-v0.1.0-windows-x64.zip](https://github.com/lxgz12345/tarkov-status-monitor/releases/latest/download/tarkov-status-monitor-v0.1.0-windows-x64.zip) |
 
 适用于 Windows 10/11 x64，无需安装，双击运行。可执行文件未签名，如 SmartScreen 提示，可选择“更多信息 → 仍要运行”。
 
